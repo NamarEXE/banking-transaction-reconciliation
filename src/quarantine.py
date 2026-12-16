@@ -4,6 +4,8 @@ from ingest import ingest_bank_transactions, ingest_payment_transactions
 
 import json
 
+# partition transactions checking duplicates and validy 
+#returns a dictionary with keys:values of source:source_name, accepted_records:list of valid transactions and quarantine_records:list of dictionaries{source:source_name,transaction:transaction dict{} and reasons:list of rejection reasons}
 def partition_transactions(transactions, source_name):
     accepted_records=[]
     quarantined_records=[]
@@ -17,11 +19,7 @@ def partition_transactions(transactions, source_name):
         else:
             transaction_id = None
 
-        if (
-        isinstance(transaction_id, str)
-        and transaction_id.strip()
-        ):
-            
+        if (isinstance(transaction_id, str) and transaction_id.strip()):
             if(validate_transaction(transaction)):
                 if transaction_id in duplicateskeys:
                     quarantined_records.append({
@@ -65,6 +63,8 @@ def partition_transactions(transactions, source_name):
     
     return output
 
+
+# takes partioned data from partition_transactions and writes results of accepted and rejected to quarantine and accepted files
 def export_results(partion_result,path_accept,path_quarantine):
     with open(file=path_accept,mode='w',encoding='utf-8') as file:
         json.dump(partion_result['accepted_records'],file,indent=4)
@@ -73,7 +73,7 @@ def export_results(partion_result,path_accept,path_quarantine):
         json.dump(partion_result['quarantined_records'],file,indent=4)
 
 
-
+# test on these functions here, functions actually used in pipeline.py
 if __name__ == "__main__":
     payment_transactions = ingest_payment_transactions('data/raw/payment_transactions.json')
     partioned_data = partition_transactions(payment_transactions,'payment_transactions')

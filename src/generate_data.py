@@ -120,14 +120,16 @@ def introduce_exceptions(bank_transactions, payment_transactions):
 
 ##main code run 
 if __name__ == "__main__":
+    # generate bank and payment transactions
     transactions = generate_bank_transactions(100)
     payment_transactions = generate_payment_transactions(transactions)
     print('transactions and payments generated successfully')
 
+    # introduce exceptions
     introduce_exceptions(transactions, payment_transactions)
     print('exceptions introduced successfully')
 
-
+    # transactions to csv and json
     save_to_csv(transactions, 'data/raw/bank_transactions.csv')
     print('bank transactions saved to CSV successfully')
 

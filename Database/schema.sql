@@ -1,3 +1,4 @@
+-- create ingestion batches table
 CREATE TABLE ingestion_batches(
     batch_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     source_system VARCHAR(20) NOT NULL,
@@ -8,6 +9,7 @@ CREATE TABLE ingestion_batches(
     total_records INTEGER NOT NULL DEFAULT 0,
     accepted_count INTEGER NOT NULL DEFAULT 0,
     quarantined_count INTEGER NOT NULL DEFAULT 0,
+    source_sha256 VARCHAR(64),
     CHECK (source_system IN ('BANK', 'PAYMENT')),
     CHECK (total_records >= 0),
     CHECK (accepted_count >= 0),
@@ -18,6 +20,7 @@ CREATE TABLE ingestion_batches(
     )
 );
 
+-- create transactions table
 CREATE TABLE transactions(
     uniqueid BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     transaction_id VARCHAR(50) NOT NULL,
@@ -31,10 +34,12 @@ CREATE TABLE transactions(
     FOREIGN KEY (batch_id) References ingestion_batches(batch_id),
     UNIQUE(batch_id,transaction_id),
     CHECK(amount>0),
-    CHECK(status IN ('COMPLETED'))
+    CHECK(status IN ('COMPLETED')),
+    CHECK (currency ~ '^[A-Z]{3}$')
 );
 
 
+-- create quarantine records table
 CREATE TABLE quarantine_records(
     uniqueid BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     transaction_id VARCHAR(50),
@@ -45,4 +50,10 @@ CREATE TABLE quarantine_records(
     CHECK(cardinality(rejection_reasons)>0)
 );
 
+
+
+-- create unique index on ingestion batches to ensure same file of same source system does not reload with new batch
+CREATE UNIQUE INDEX sourceFileHash 
+on ingestion_batches (source_system, source_sha256) 
+WHERE status = 'COMPLETED'; 
 

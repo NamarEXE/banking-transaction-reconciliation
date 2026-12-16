@@ -1,6 +1,7 @@
 from decimal import Decimal, InvalidOperation
 from datetime import datetime
 
+# validate transaction checks transaction format
 def validate_transaction(transaction):
 
     ##check input is correct type
@@ -18,7 +19,7 @@ def validate_transaction(transaction):
     ]
 
 
-    ## validate all required keys are present
+    ## validate all required keys are present in transaction
     for field in required_fields:
         if field not in transaction:
             return False
@@ -87,7 +88,7 @@ def validate_transaction(transaction):
 
 
 
-
+# testing of function the actual code is called from data quality file
 if __name__ == "__main__":
 
     valid_transaction = {

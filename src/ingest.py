@@ -32,12 +32,10 @@ def ingest_payment_transactions(filepath):
 
 
 
-
+# main for testing, actual functions used in pipeline.py
 if __name__ == "__main__":
 
-    bank_transactions = ingest_bank_transactions(
-        "data/raw/bank_transactions.csv"
-    )
+    bank_transactions = ingest_bank_transactions("data/raw/bank_transactions.csv")
 
     payment_transactions = ingest_payment_transactions(
         "data/raw/payment_transactions.json"
