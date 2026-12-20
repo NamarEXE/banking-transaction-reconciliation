@@ -12,7 +12,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-
+# function to run pipeline end to end to process raw data into processed data of accepted and rejected records JSON files
 def run_pipeline():
     ##start pipeline
     logger.info("Banking reconciliation ingestion pipeline started")
@@ -59,6 +59,7 @@ def run_pipeline():
     logger.info("results exported successfully")
     logger.info("Pipeline ran successfully")
 
+# main pipeline run
 if __name__ == "__main__":
     
     try:

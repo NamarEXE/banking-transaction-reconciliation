@@ -88,7 +88,7 @@ def validate_transaction(transaction):
 
 
 
-# testing of function the actual code is called from data quality file
+# testing of function the actual code is called from data_quality.py file
 if __name__ == "__main__":
 
     valid_transaction = {
