@@ -1,0 +1,1 @@
+Psycopg[binary]==3.3.9

@@ -3,6 +3,7 @@ from decimal import Decimal
 from datetime import date, timedelta
 import csv
 import json
+from pathlib import Path
 
 
 ##generate a list of dictionaries to represent bank transactions
@@ -57,6 +58,10 @@ def save_to_csv(transactions,filepath):
         'status'
         ] 
 
+    # check path exists otherwise make directory for it
+    directory = Path(filepath).parent
+    directory.mkdir(parents=True, exist_ok=True)
+
     with open(filepath, mode='w', newline='', encoding='utf-8') as file:
         ##initiate csv.DictWriter with the file and fieldnames
         writer = csv.DictWriter(file, fieldnames=fieldnames)
@@ -75,6 +80,8 @@ def generate_payment_transactions(bank_transactions):
 
 ##save payment transactions to JSON
 def save_to_json(transactions, filepath):
+    directory = Path(filepath).parent
+    directory.mkdir(parents=True, exist_ok=True)
     with open(filepath, 'w', encoding='utf-8') as file:
         json.dump(transactions, file, indent=4)
 
