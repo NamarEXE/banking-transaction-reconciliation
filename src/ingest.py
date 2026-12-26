@@ -1,5 +1,7 @@
 import csv
 import json
+import io
+from file_utils import read_source_snapshot
 
 EXPECTED_BANK_HEADERS = {
     'transaction_id',
@@ -11,24 +13,13 @@ EXPECTED_BANK_HEADERS = {
     'status'
 }
 
-##ingest bank transactions file data from csv file
+
+##wrapper function takes filepath and passes it to read_source_snapshot, the snapshot is then parsed into a list of dictionaries for each bank_transactions
 def ingest_bank_transactions(filepath):
-
-    transactions_list = []
-
     try:
-        with open(filepath, mode='r', newline='', encoding='utf-8') as file:
-            reader = csv.DictReader(file)
-
-            if reader.fieldnames is None:
-                raise ValueError("column names in csv Empty")
-
-            if (set(reader.fieldnames) != EXPECTED_BANK_HEADERS or len(reader.fieldnames)!=len(EXPECTED_BANK_HEADERS)):
-                raise ValueError("column names in csv not as expected")
-
-            for row in reader:
-                transactions_list.append(row)
-        return transactions_list
+        snapshot = read_source_snapshot(filepath)
+        bank_transactions = parse_bank_snapshot(snapshot)
+        return bank_transactions
 
     except FileNotFoundError:
         print(f"File not found: {filepath}")
@@ -39,33 +30,40 @@ def ingest_bank_transactions(filepath):
 def ingest_payment_transactions(filepath):
 
     try:
-        with open(filepath,mode='r',encoding='utf-8') as file:
-            transactions = json.load(file)
-
-            if not (isinstance(transactions,list)):
-                raise ValueError('JSON does not hold a list')
-            return transactions
+        snapshot = read_source_snapshot(filepath)
+        payment_transactions = parse_payment_snapshot(snapshot)
+        return payment_transactions
 
     except FileNotFoundError:
         print(f"File not found: {filepath}")
         raise
 
 
+def parse_bank_snapshot(snapshot):
 
-# main for testing, actual functions used in pipeline.py
-if __name__ == "__main__":
+    transactions_list = []
+    text = snapshot.decode("utf-8")
+    stream = io.StringIO(text, newline='')
+    reader = csv.DictReader(stream)
 
-    bank_transactions = ingest_bank_transactions("data/raw/bank_transactions.csv")
+    if reader.fieldnames is None:
+        raise ValueError("column names in csv Empty")
 
-    payment_transactions = ingest_payment_transactions(
-        "data/raw/payment_transactions.json"
-    )
+    if (set(reader.fieldnames) != EXPECTED_BANK_HEADERS or len(reader.fieldnames)!=len(EXPECTED_BANK_HEADERS)):
+        raise ValueError("column names in csv not as expected")
 
-    print(f"Bank records ingested: {len(bank_transactions)}")
-    print(f"Payment records ingested: {len(payment_transactions)}")
+    for row in reader:
+        transactions_list.append(row)
 
-    print("\nFirst bank transaction:")
-    print(bank_transactions[0])
+    return transactions_list
 
-    print("\nFirst payment transaction:")
-    print(payment_transactions[0])
+def parse_payment_snapshot(snapshot):
+
+    text = snapshot.decode('utf-8')
+
+    transactions = json.loads(text)
+
+    if not (isinstance(transactions,list)):
+        raise ValueError('json not a list')
+
+    return transactions

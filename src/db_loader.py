@@ -1,10 +1,10 @@
 from psycopg.types.json import Jsonb
 from psycopg.errors import UniqueViolation
-from db_connection import get_connection
 from decimal import Decimal
 from datetime import date
-import json
-from file_utils import calculate_file_hash
+
+from db_connection import get_connection
+from source_batch import PreparedSourceBatch
 
 # Create a new ingestion batch and return the batch_id
 def create_ingestion_batch(connection,source_system,filename, total_records, source_sha256):
@@ -163,16 +163,18 @@ def complete_ingestion_batch(connection, batch_id, accepted_count, quarantined_c
 
 # loads source file data to database
 # checks prior to loading
-def load_source_to_database(connection, source_system, filename,file_path, accepted_records, quarantined_records, total_records):
-    if total_records != len(accepted_records) + len(quarantined_records):
-        raise ValueError("Total records count does not match the sum of accepted and quarantined records for source system: "+source_system+" and file: "+filename)
-
-
-    # create hash of file to load:
-    source_sha256 = calculate_file_hash(file_path)
+def load_source_to_database(connection, batch:PreparedSourceBatch) -> int:
+    '''
+    Function loads full batch data into DB.
+    if the batch already exists for the source_file and source_system it returns batch_id,
+    otherwise it creates a new batch_id on data load and returns that batch_id.
+    The input batch object represents a prepared batch which provides: source_system, filename, source_sha256, total_records, accepted_records and quarantined_records.
+    '''
+    if batch.total_records != len(batch.accepted_records) + len(batch.quarantined_records):
+        raise ValueError("Total records count does not match the sum of accepted and quarantined records for source system: "+batch.source_system+" and file: "+batch.filename)
 
     # get existing batch id if the file hash and source system is already in ingestion_batches table with status COMPLETED
-    existing_batch_id = find_existing_batch(connection, source_system, source_sha256)
+    existing_batch_id = find_existing_batch(connection, batch.source_system, batch.source_sha256)
 
     # if already loaded return existing batch id
     if existing_batch_id is not None:
@@ -182,15 +184,15 @@ def load_source_to_database(connection, source_system, filename,file_path, accep
         return existing_batch_id
 
     # create a new ingestion batch
-    batch_id = create_ingestion_batch(connection, source_system, filename, total_records, source_sha256)
+    batch_id = create_ingestion_batch(connection, batch.source_system, batch.filename, batch.total_records, batch.source_sha256)
     print("Created ingestion batch:", batch_id)
 
     # insert accepted transactions
-    inserted_count = insert_accepted_transactions(connection, batch_id, accepted_records)
+    inserted_count = insert_accepted_transactions(connection, batch_id, batch.accepted_records)
     print(inserted_count, " accepted transactions inserted into the database")
     
     # insert quarantined transactions
-    quarantined_count = insert_quarantined_records(connection, batch_id, quarantined_records)
+    quarantined_count = insert_quarantined_records(connection, batch_id, batch.quarantined_records)
     print(quarantined_count, " quarantined transactions inserted into the database")
     
     # update batch completion
@@ -223,25 +225,17 @@ def load_source_to_database(connection, source_system, filename,file_path, accep
 
 
 # load with checks if file already processed
-def load_source_with_recovery(
-    source_system,
-    filename,
-    file_path,
-    accepted_records,
-    quarantined_records,
-    total_records
-):
+def load_source_with_recovery(batch:PreparedSourceBatch) -> int:
+    '''
+    calls load_source_to_database which loads data and returns a batch_id
+    the recovery part of this function is in the scenario where the file is processed twice at the same time.
+    in this scenario 2 batches will be created for the same file and source.
+    when 1 batch is complete, the other will raise a unique constraint violation on db_load as there will already be a completed batch for the same source and file.
+    in this scenario it will instead check the db and return the processed batch_id from the completed batch load for the file and source.
+    '''
     try:
         with get_connection() as connection:
-            return load_source_to_database(
-                connection,
-                source_system,
-                filename,
-                file_path,
-                accepted_records,
-                quarantined_records,
-                total_records
-            )
+            return load_source_to_database(connection, batch)
     except UniqueViolation as error:
         # Recover only if the source hash unique index
         # caused the exception.
@@ -251,48 +245,15 @@ def load_source_with_recovery(
 
     # checks if batch already exists it returns existing batch for idempotency
     # else if we had a unique-constraint conflict but no existing batch was found then that will be raised as a error
-    file_hash = calculate_file_hash(file_path)
+    file_hash = batch.source_sha256
     with get_connection() as connection:
-        result =find_existing_batch(connection, source_system, file_hash)
+        result =find_existing_batch(connection, batch.source_system, file_hash)
         if result is not None:
             return result
         else:
             raise RuntimeError(
                 "UniqueViolation occurred but no existing batch found for source system: "
-                + source_system
+                + batch.source_system
                 + " and file hash: "
                 + file_hash
             )
-    
-
-
-if __name__ == "__main__":
-
-    with open(
-        "data/processed/bank_accepted.json",
-        encoding="utf-8"
-    ) as file:
-        bank_accepted = json.load(file)
-
-    with open(
-        "data/processed/bank_quarantine.json",
-        encoding="utf-8"
-    ) as file:
-        bank_quarantined = json.load(file)
-
-    batch_id = load_source_with_recovery(
-        "BANK",
-        "bank_transactions.csv",
-        "data/raw/bank_transactions.csv",
-        bank_accepted,
-        bank_quarantined,
-        100
-    )
-
-    print("Recovered batch ID:", batch_id)
-
-    assert batch_id == 119, (
-        f"Expected existing batch 119, got {batch_id}"
-    )
-
-    print("PASS: Recovery wrapper returned the existing batch")
