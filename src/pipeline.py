@@ -8,6 +8,8 @@ from quarantine import partition_transactions, export_results
 from source_batch import PreparedSourceBatch
 from db_loader import load_source_with_recovery
 
+from db_connection import get_connection
+from reconciliation import run_reconciliation, build_reconciliation_reports
 
 ##configure logger
 logging.basicConfig(
@@ -103,22 +105,71 @@ def prepare_batches() -> tuple[PreparedSourceBatch, PreparedSourceBatch]:
     return bank_batch, payment_batch
 
 
-def run_pipeline() -> tuple[int, int]:
+def run_pipeline() -> dict:
     '''
     calls prepare_batches function for both payment and bank batch and passes that to db_loader.load_source_with_recovery to load the batch data to DB.
+    then runs reconciliation on the 2 batches loaded and generates 3 reports for the reconciliations
+    returns a dictionary of bank_batch_id, payment_batch_id and reports:{}
     '''
     ##start pipeline
     logger.info("Banking reconciliation ingestion pipeline started")
+
+    # prepare batches
     bank_batch, payment_batch = prepare_batches()
 
+    # load batches
     bank_batch_id = load_source_with_recovery(bank_batch)
     logger.info(f'Bank Transactions Batch Processed, batch_id = {bank_batch_id}')
-
     payment_batch_id = load_source_with_recovery(payment_batch)
     logger.info(f'Payment Transactions Batch Processed, batch_id = {payment_batch_id}')
+    logger.info(f'Batches: {bank_batch_id}, {payment_batch_id} processed.')
 
-    logger.info(f'Pipeline Run Completed. Batches: {bank_batch_id}, {payment_batch_id} processed.')
-    return bank_batch_id, payment_batch_id
+
+    # start reconciliation and build reports:
+    logger.info(f"Starting Reconciliation for bank batch: {bank_batch_id}, and payment batch {payment_batch_id}")
+    with get_connection() as connection:
+        reconciliation_result = run_reconciliation(connection, bank_batch_id, payment_batch_id)
+
+    reports = build_reconciliation_reports(reconciliation_result)
+
+    logger.info("reconciliation completed successfully and reports generated.")
+
+    # logging of reports
+    # declare logging variables
+    total_transactions = len(reports["detailed_report"])
+
+    if total_transactions != 0:
+        matched_summary = next(
+            (
+                status_summary
+                for status_summary in reports['summary_report']
+                    if status_summary['reconciliation_status'] == 'MATCHED'
+            ),
+            None
+        )
+        if matched_summary is None:
+            logger.info("No MATCHED transactions")
+            logger.info("MATCHED rate: 0.00%")
+        else:
+            matched_count = matched_summary['status_count']
+            matched_percentage_of_total = matched_summary['percentage_of_total']
+            logger.info(f"MATCHED transactions: {matched_count}")
+            logger.info(f"MATCHED rate: {matched_percentage_of_total}%")
+
+        exception_count = len(reports['exception_report'])
+        if exception_count > 0:
+            logger.warning(f"Reconciliation Exception Identified: {exception_count}")
+        # log report findings
+        logger.info(f"Total transactions reconciled: {total_transactions}")
+
+    else:
+        logger.warning("0 transactions in reconciliation")
+        logger.info("MATCHED rate: N/A")
+
+
+    # finish pipeline run:
+    logger.info('Pipeline Run Complete, batches prepared and processed and reconciliation completed')
+    return {'bank_batch_id':bank_batch_id, 'payment_batch_id':payment_batch_id, 'reports':reports}
 
 
 
