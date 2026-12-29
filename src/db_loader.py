@@ -87,8 +87,8 @@ def insert_accepted_transactions(connection, batch_id, transactions):
 # Insert quarantined records into the quarantine_records table and return the number of inserted rows
 def insert_quarantined_records(connection, batch_id, transactions):
     inserted_counter = 0
-    with connection.cursor() as cursor: 
-    
+    with connection.cursor() as cursor:
+
         for transaction in transactions:
             raw_record = transaction["record"]
 
@@ -102,7 +102,7 @@ def insert_quarantined_records(connection, batch_id, transactions):
 
             cursor.execute(
                 """
-                INSERT INTO quarantine_records ( 
+                INSERT INTO quarantine_records (
                     transaction_id,
                     raw_record,
                     rejection_reasons,
@@ -120,7 +120,7 @@ def insert_quarantined_records(connection, batch_id, transactions):
             inserted_counter += cursor.rowcount
     return inserted_counter  # Return the number of inserted rows
 
-# complete the ingestion batch by updating its status, counts and completed_at timestamp; 
+# complete the ingestion batch by updating its status, counts and completed_at timestamp;
 # check batch exists and counts reconcile;
 def complete_ingestion_batch(connection, batch_id, accepted_count, quarantined_count):
     with connection.cursor() as cursor:
@@ -130,7 +130,7 @@ def complete_ingestion_batch(connection, batch_id, accepted_count, quarantined_c
         result = cursor.fetchone()
         if result is None:
             raise ValueError("Batch ID "+str(batch_id)+" does not exist in ingestion_batches table")
-        
+
         status,total_records = result
 
         # Check if the counts reconcile
@@ -146,8 +146,8 @@ def complete_ingestion_batch(connection, batch_id, accepted_count, quarantined_c
             """
             UPDATE ingestion_batches
             SET status = %s,
-            completed_at = NOW(), 
-            accepted_count = %s, 
+            completed_at = clock_timestamp(),
+            accepted_count = %s,
             quarantined_count = %s
             WHERE batch_id = %s;
             """,
@@ -190,11 +190,11 @@ def load_source_to_database(connection, batch:PreparedSourceBatch) -> int:
     # insert accepted transactions
     inserted_count = insert_accepted_transactions(connection, batch_id, batch.accepted_records)
     print(inserted_count, " accepted transactions inserted into the database")
-    
+
     # insert quarantined transactions
     quarantined_count = insert_quarantined_records(connection, batch_id, batch.quarantined_records)
     print(quarantined_count, " quarantined transactions inserted into the database")
-    
+
     # update batch completion
     complete_ingestion_batch(connection, batch_id, inserted_count, quarantined_count)
 

@@ -1,6 +1,5 @@
 from dataclasses import dataclass
-import string
-
+import re
 
 @dataclass(frozen=True)
 class PreparedSourceBatch:
@@ -28,8 +27,8 @@ class PreparedSourceBatch:
         if not(isinstance(self.source_sha256,str)):
             raise TypeError('source_sha256 is not of type string')
 
-        if(len(self.source_sha256)!=64 or not(all(character in string.hexdigits for character in self.source_sha256))):
-            raise ValueError('source_sha256 is INVALID')
+        if not(re.fullmatch(r"[a-f0-9]{64}",self.source_sha256)):
+            raise ValueError('source_sha256 must contain exactly 64 lowercase hexadecimal characters')
 
         if not(isinstance(self.total_records,int)):
             raise TypeError('total_records is not of type int')

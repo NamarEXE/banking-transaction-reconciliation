@@ -45,10 +45,10 @@ left join payment_quarantine pq on b.transaction_id = pq.transaction_id
 ),
 
 reconciliation_metrics as (
-    SELECT 
-    transaction_id, 
+    SELECT
+    transaction_id,
     bank_amount,
-    payment_amount, 
+    payment_amount,
     bank_currency,
     payment_currency,
     reconciliation_status,
@@ -57,7 +57,7 @@ reconciliation_metrics as (
     from classification
 )
 
-SELECT 
+SELECT
 transaction_id,
 bank_amount,
 payment_amount,
