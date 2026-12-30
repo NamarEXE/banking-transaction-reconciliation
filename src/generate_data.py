@@ -4,6 +4,10 @@ from datetime import date, timedelta
 import csv
 import json
 from pathlib import Path
+import logging
+
+
+logger = logging.getLogger(__name__)
 
 
 ##generate a list of dictionaries to represent bank transactions
@@ -127,18 +131,26 @@ def introduce_exceptions(bank_transactions, payment_transactions):
 
 ##main code run 
 if __name__ == "__main__":
+    # configure logging
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+    )
+
+
+    logger.info('Generate Data Process Started')
     # generate bank and payment transactions
     transactions = generate_bank_transactions(100)
     payment_transactions = generate_payment_transactions(transactions)
-    print('transactions and payments generated successfully')
+    logger.info('transactions and payments generated successfully')
 
     # introduce exceptions
     introduce_exceptions(transactions, payment_transactions)
-    print('exceptions introduced successfully')
+    logger.info('exceptions introduced successfully')
 
     # transactions to csv and json
     save_to_csv(transactions, 'data/raw/bank_transactions.csv')
-    print('bank transactions saved to CSV successfully')
+    logger.info('bank transactions saved to CSV successfully')
 
     save_to_json(payment_transactions, 'data/raw/payment_transactions.json')
-    print('payment transactions saved to JSON successfully')
+    logger.info('payment transactions saved to JSON successfully')

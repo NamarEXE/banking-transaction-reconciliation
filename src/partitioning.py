@@ -61,9 +61,7 @@ def partition_transactions(transactions, source_name):
               'quarantined_records':quarantined_records
               }
 
-    assert (
-    len(accepted_records) + len(quarantined_records)
-    == len(transactions)
-    ), "Record counts do not reconcile"
+    if len(accepted_records) + len(quarantined_records) != len(transactions):
+        raise RuntimeError(f"Record counts do not reconcile for source: {source_name}. total expected: {len(transactions)}, accepted: {len(accepted_records)}, quarantined: {len(quarantined_records)}")
     
     return output

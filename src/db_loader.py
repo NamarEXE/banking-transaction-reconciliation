@@ -2,9 +2,12 @@ from psycopg.types.json import Jsonb
 from psycopg.errors import UniqueViolation
 from decimal import Decimal
 from datetime import date
+import logging
 
 from db_connection import get_connection
 from source_batch import PreparedSourceBatch
+
+logger = logging.getLogger(__name__)
 
 # Create a new ingestion batch and return the batch_id
 def create_ingestion_batch(connection,source_system,filename, total_records, source_sha256):
@@ -178,22 +181,20 @@ def load_source_to_database(connection, batch:PreparedSourceBatch) -> int:
 
     # if already loaded return existing batch id
     if existing_batch_id is not None:
-        print(f"FILE ALREADY PROCESSED."
-              f"Existing batch ID: {existing_batch_id}"
-              )
+        logger.info(f"FILE ALREADY PROCESSED. Batch already exists for source system {batch.source_system}, Existing batch ID: {existing_batch_id}. Existing batch will be re-used.")
         return existing_batch_id
 
     # create a new ingestion batch
     batch_id = create_ingestion_batch(connection, batch.source_system, batch.filename, batch.total_records, batch.source_sha256)
-    print("Created ingestion batch:", batch_id)
+    logger.info(f"Created ingestion batch: {batch_id}")
 
     # insert accepted transactions
     inserted_count = insert_accepted_transactions(connection, batch_id, batch.accepted_records)
-    print(inserted_count, " accepted transactions inserted into the database")
+    logger.info(f"{inserted_count} accepted transactions inserted into the database")
 
     # insert quarantined transactions
     quarantined_count = insert_quarantined_records(connection, batch_id, batch.quarantined_records)
-    print(quarantined_count, " quarantined transactions inserted into the database")
+    logger.info(f"{quarantined_count} quarantined transactions inserted into the database")
 
     # update batch completion
     complete_ingestion_batch(connection, batch_id, inserted_count, quarantined_count)
@@ -204,11 +205,11 @@ def load_source_to_database(connection, batch:PreparedSourceBatch) -> int:
     with connection.cursor() as cursor:
         cursor.execute(
         "SELECT COUNT(*) FROM transactions WHERE batch_id = %s", (batch_id,))
-        print("DB accepted count:", cursor.fetchone()[0])
+        logger.debug(f"DB accepted count: {cursor.fetchone()[0]}")
 
         cursor.execute(
         "SELECT COUNT(*) FROM quarantine_records WHERE batch_id = %s", (batch_id,))
-        print("DB quarantined count:", cursor.fetchone()[0])
+        logger.debug(f"DB quarantined count: {cursor.fetchone()[0]}")
 
         cursor.execute(
             """
@@ -220,7 +221,7 @@ def load_source_to_database(connection, batch:PreparedSourceBatch) -> int:
             (batch_id,)
         )
 
-        print("Batch details:", cursor.fetchone())
+        logger.debug(f"Batch details: {cursor.fetchone()}")
     return batch_id
 
 
@@ -241,19 +242,16 @@ def load_source_with_recovery(batch:PreparedSourceBatch) -> int:
         # caused the exception.
         if error.diag.constraint_name != "sourcefilehash":
             raise
+        logger.warning(f"duplicate batch conflict occurred for source: {batch.source_system}, filename: {batch.filename}. Recovery will be attempted.")
 
 
     # checks if batch already exists it returns existing batch for idempotency
     # else if we had a unique-constraint conflict but no existing batch was found then that will be raised as a error
     file_hash = batch.source_sha256
     with get_connection() as connection:
-        result =find_existing_batch(connection, batch.source_system, file_hash)
+        result = find_existing_batch(connection, batch.source_system, file_hash)
         if result is not None:
+            logger.info(f"batch details for existing batch. source_system: {batch.source_system}, recovered batch_id: {result}")
             return result
         else:
-            raise RuntimeError(
-                "UniqueViolation occurred but no existing batch found for source system: "
-                + batch.source_system
-                + " and file hash: "
-                + file_hash
-            )
+            raise RuntimeError(f"UniqueViolation occurred but no existing batch found for source system: {batch.source_system}, file_name: {batch.filename} and file hash: {file_hash}")

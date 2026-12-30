@@ -12,11 +12,7 @@ from db_loader import load_source_with_recovery
 from db_connection import get_connection
 from reconciliation import run_reconciliation, build_reconciliation_reports
 
-##configure logger
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s - %(levelname)s - %(message)s"
-)
+
 logger = logging.getLogger(__name__)
 
 # function to run pipeline end to end to process raw data into processed data of accepted and rejected records JSON files
@@ -176,6 +172,12 @@ def run_pipeline() -> dict:
 
 # main pipeline run
 if __name__ == "__main__":
+
+    ##configure logger
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+    )
     
     try:
         run_pipeline()
