@@ -4,7 +4,8 @@ import re
 
 MAX_AMOUNT_VALUE = Decimal("9999999999999999.99")
 
-# validate transaction checks transaction format
+
+# checks transaction format
 def validate_transaction(transaction):
 
     ##check input is correct type
@@ -95,59 +96,4 @@ def validate_transaction(transaction):
     if transaction['transaction_type'] != 'PAYMENT':
             return False
 
-
-
     return True
-
-
-
-
-
-
-
-
-
-# testing of function the actual code is called from data_quality.py file
-if __name__ == "__main__":
-
-    valid_transaction = {
-        'transaction_id': 'TX00001',
-        'account_id': 'ACC1001',
-        'transaction_date': '2026-11-11',
-        'amount': '11.11',
-        'currency': 'GBP',
-        'transaction_type': 'PAYMENT',
-        'status': 'COMPLETED'
-    }
-
-
-    print(validate_transaction(valid_transaction))
-
-    test_cases = [
-    ("Valid transaction", "amount", "125.50", True),
-    ("Invalid amount", "amount", "INVALID", False),
-    ("Negative amount", "amount", "-50.00", False),
-    ("Zero amount", "amount", "0.00", False),
-    ("One decimal", "amount", "125.5", False),
-    ("Three decimals", "amount", "125.456", False),
-    ("NaN amount", "amount", "NaN", False),
-    ("Valid EUR", "currency", "EUR", True),
-    ("Null currency", "currency", None, False),
-    ("Numeric currency", "currency", 123, False),
-    ("Invalid date", "transaction_date", "2026-02-30", False),
-    ("Wrong date format", "transaction_date", "21-11-2026", False),
-    ("Empty account", "account_id", "", False),
-    ("Whitespace account", "account_id", "   ", False)
-    ]
-
-    for name, field, value, expected in test_cases:
-        transaction = valid_transaction.copy()
-        transaction[field] = value
-
-        actual = validate_transaction(transaction)
-
-        if actual == expected:
-            print(f"PASS: {name}")
-        else:
-            print(f"FAIL: {name} — Expected {expected}, got {actual}")
-

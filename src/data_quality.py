@@ -1,5 +1,4 @@
-from ingest import (ingest_bank_transactions, ingest_payment_transactions)
-from validate import validate_transaction
+from validation import validate_transaction
 
 # validates a transactions list, checks transactions are in a valid or not returns dict output of total_records,valid_count,invalid_count,invalid_records
 def validate_dataset(transactions):
@@ -73,39 +72,6 @@ def analyse_data_quality(transactions,source_name):
         "duplicate_ids": duplicates
     }
     return output
-
-
-
-# test functions, actual functions used in pipeline.py
-if __name__ == "__main__":
-    print('Validate_dateset for payment_transactions:')
-    payment_transactions = ingest_payment_transactions("data/raw/payment_transactions.json")
-    print(validate_dataset(payment_transactions))
-    print('\n')
-
-    print('Validate_dateset for bank_transactions:')
-    bank_transactions = ingest_bank_transactions("data/raw/bank_transactions.csv")
-    print(validate_dataset(bank_transactions))
-    print('\n')
-
-    print('analyse_data_quality for payment_transactions')
-    print(analyse_data_quality(payment_transactions,'payment'))
-    print('\n')
-
-    print('analyse_data_quality for bank_transactions')
-    print(analyse_data_quality(bank_transactions,'bank'))
-
-    print('\n\n\n\n')
-    test_transactions = [
-        {'transaction_id': 'TX00001'},
-        {'transaction_id': 'TX00001'},
-        {'account_id': 'ACC1001'},
-        {'transaction_id': None},
-        {'transaction_id': ['TX00002']},
-        None
-    ]
-
-    print(find_duplicate_transactions(test_transactions))
 
 
     

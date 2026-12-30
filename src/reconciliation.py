@@ -66,7 +66,7 @@ def run_reconciliation(connection, bank_batch_id: int, payment_batch_id:int) -> 
 
     root=Path(__file__).resolve().parent.parent
 
-    sql_path = Path("Database/reconciliation.sql")
+    sql_path = Path("database/reconciliation.sql")
     full_path = root / sql_path
     query = full_path.read_text(encoding="utf-8")
 

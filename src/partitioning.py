@@ -1,6 +1,5 @@
 from data_quality import find_duplicate_transactions
-from validate import validate_transaction
-from ingest import ingest_bank_transactions, ingest_payment_transactions
+from validation import validate_transaction
 
 import json
 
@@ -10,17 +9,22 @@ def partition_transactions(transactions, source_name):
     accepted_records=[]
     quarantined_records=[]
 
+    # find duplicate transactions and store transaction_ids in a list
     duplicateskeys = find_duplicate_transactions(transactions).keys()
     
     for transaction in transactions:
         reasons = []
+        # check transaction is dict and get transaction_id
         if isinstance(transaction, dict):
             transaction_id = transaction.get('transaction_id')
         else:
             transaction_id = None
 
+        # check transaction_id is string and not empty
         if (isinstance(transaction_id, str) and transaction_id.strip()):
+            # check valid transaction
             if(validate_transaction(transaction)):
+                # check if transaction is not duplicate else accepted.append()
                 if transaction_id in duplicateskeys:
                     quarantined_records.append({
                     'source':source_name,
@@ -29,18 +33,21 @@ def partition_transactions(transactions, source_name):
                 })
                 else:
                     accepted_records.append(transaction)
+            # else invalid transaction:
             else:
-                ##change insert format here later
                 reasons.append('SCHEMA_INVALID')
+                # if in duplicate keys add another reason
                 if transaction_id in duplicateskeys:
                     reasons.append('DUPLICATE_TRANSACTION_ID')
 
+                # append to quarantined_records
                 quarantine_format = {
                                 'source':source_name,
                                 'record':transaction,
                                 'reasons':reasons
                             }
                 quarantined_records.append(quarantine_format)
+        # if transaction_id is not string or is empty schema is invalid
         else:
             quarantine_format = {
             'source':source_name,
@@ -49,12 +56,11 @@ def partition_transactions(transactions, source_name):
             }
             quarantined_records.append(quarantine_format)
 
-
+    # return dict of source, accepted_records list and quarantined_records list
     output = {'source':source_name,
               'accepted_records':accepted_records,
               'quarantined_records':quarantined_records
               }
-
 
     assert (
     len(accepted_records) + len(quarantined_records)
@@ -71,67 +77,3 @@ def export_results(partion_result,path_accept,path_quarantine):
 
     with open(file=path_quarantine,mode='w',encoding='utf-8') as file:
         json.dump(partion_result['quarantined_records'],file,indent=4)
-
-
-# test on these functions here, functions actually used in pipeline.py
-if __name__ == "__main__":
-    payment_transactions = ingest_payment_transactions('data/raw/payment_transactions.json')
-    partioned_data = partition_transactions(payment_transactions,'payment_transactions')
-    export_results(partioned_data,'data/processed/payment_accepted.json','data/processed/payment_quarantine.json')
-
-    bank_transactions = ingest_bank_transactions('data/raw/bank_transactions.csv')
-    partioned_data = partition_transactions(bank_transactions,'bank_transactions')
-    export_results(partioned_data,'data/processed/bank_accepted.json','data/processed/bank_quarantine.json')
-
-
-
-    transaction1 = {
-    'transaction_id': 'TX00010',
-    'account_id': 'ACC1001',
-    'transaction_date': '2026-11-21',
-    'amount': '100.00',
-    'currency': 'GBP',
-    'transaction_type': 'PAYMENT',
-    'status': 'COMPLETED'
-    }
-
-    transaction2 = transaction1.copy()
-    transaction2['amount'] = 'INVALID'
-
-
-    result = partition_transactions(
-        [transaction1, transaction2],
-        "bank"
-    )
-
-    for record in result['quarantined_records']:
-        print(record['reasons'])
-
-
-    test_transactions = [
-        {'account_id': 'ACC1001'},
-        {'transaction_id': ['TX00001']},
-        None
-    ]
-
-    result = partition_transactions(
-        test_transactions,
-        "bank"
-    )
-
-    print(len(result['accepted_records']))
-    print(len(result['quarantined_records']))
-
-
-
-
-
-    
-
-# payment_transactions = ingest_payment_transactions('data/raw/payment_transactions.json')
-# partition_transactions(payment_transactions,'payment_transactions.json')
-
-
-# banking_transactions = ingest_bank_transactions('data/raw/bank_transactions.csv')
-# partition_transactions(banking_transactions,'bank_transactions.csv')
-    
