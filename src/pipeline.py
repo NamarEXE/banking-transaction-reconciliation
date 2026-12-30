@@ -4,7 +4,8 @@ from pathlib import Path
 from source_snapshot import read_source_snapshot, calculate_snapshot_hash
 from ingestion import parse_payment_snapshot, parse_bank_snapshot
 from data_quality import analyse_data_quality
-from partitioning import partition_transactions, export_results
+from partitioning import partition_transactions
+from export import export_results
 from source_batch import PreparedSourceBatch
 from db_loader import load_source_with_recovery
 

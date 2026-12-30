@@ -1,7 +1,6 @@
 from data_quality import find_duplicate_transactions
 from validation import validate_transaction
 
-import json
 
 # partition transactions checking duplicates and validy 
 #returns a dictionary with keys:values of source:source_name, accepted_records:list of valid transactions and quarantine_records:list of dictionaries{source:source_name,transaction:transaction dict{} and reasons:list of rejection reasons}
@@ -68,12 +67,3 @@ def partition_transactions(transactions, source_name):
     ), "Record counts do not reconcile"
     
     return output
-
-
-# takes partioned data from partition_transactions and writes results of accepted and rejected to quarantine and accepted files
-def export_results(partion_result,path_accept,path_quarantine):
-    with open(file=path_accept,mode='w',encoding='utf-8') as file:
-        json.dump(partion_result['accepted_records'],file,indent=4)
-
-    with open(file=path_quarantine,mode='w',encoding='utf-8') as file:
-        json.dump(partion_result['quarantined_records'],file,indent=4)
