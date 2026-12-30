@@ -1,7 +1,6 @@
 import csv
 import json
 import io
-from source_snapshot import read_source_snapshot
 
 EXPECTED_BANK_HEADERS = {
     'transaction_id',
@@ -12,32 +11,6 @@ EXPECTED_BANK_HEADERS = {
     'transaction_type',
     'status'
 }
-
-
-##wrapper function takes filepath and passes it to read_source_snapshot, the snapshot is then parsed into a list of dictionaries for each bank_transactions
-def ingest_bank_transactions(filepath):
-    try:
-        snapshot = read_source_snapshot(filepath)
-        bank_transactions = parse_bank_snapshot(snapshot)
-        return bank_transactions
-
-    except FileNotFoundError:
-        print(f"File not found: {filepath}")
-        raise
-        
-
-##ingest payments file data from json file
-def ingest_payment_transactions(filepath):
-
-    try:
-        snapshot = read_source_snapshot(filepath)
-        payment_transactions = parse_payment_snapshot(snapshot)
-        return payment_transactions
-
-    except FileNotFoundError:
-        print(f"File not found: {filepath}")
-        raise
-
 
 # decode snapshot csv and create a stream of text to pass to csv.dictreader()
 # parse all rows from reader to transactions_lists and return
