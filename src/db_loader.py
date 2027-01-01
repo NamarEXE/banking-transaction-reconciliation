@@ -5,12 +5,25 @@ from datetime import date
 import logging
 
 from db_connection import get_connection
+from psycopg import Connection
 from source_batch import PreparedSourceBatch
 
 logger = logging.getLogger(__name__)
 
-# Create a new ingestion batch and return the batch_id
-def create_ingestion_batch(connection,source_system,filename, total_records, source_sha256):
+
+def create_ingestion_batch(connection: Connection, source_system: str, filename: str, total_records: int, source_sha256: str) -> int:
+    """Creates a new ingestion batch with status = "STARTED" in the ingestion_batches table and returns the batch_id.
+
+    Args:
+        connection: A psycopg Connection object to the database.
+        source_system: The source system name of the transactions.
+        filename: The name of the source file being processed.
+        total_records: The total number of records in the source file.
+        source_sha256: The SHA256 hash of the source file.
+
+    Returns:
+        The batch_id of the newly created ingestion batch.
+    """
     with connection.cursor() as cursor:
         cursor.execute(
             """
@@ -35,7 +48,18 @@ def create_ingestion_batch(connection,source_system,filename, total_records, sou
         result = cursor.fetchone()
         return result[0]
 
-def find_existing_batch(connection, source_system, source_sha256):
+
+def find_existing_batch(connection: Connection, source_system: str, source_sha256: str) -> int | None:
+    """Find a completed ingestion batch using its source system and SHA-256 hash.
+
+    Args:
+        connection: A psycopg Connection object to the database.
+        source_system: The source system name of the transactions.
+        source_sha256: The SHA256 hash of the source file.
+
+    Returns:
+        The batch_id of the existing ingestion batch, or None if not found.
+    """
     with connection.cursor() as cursor:
         cursor.execute(
             """
@@ -52,8 +76,21 @@ def find_existing_batch(connection, source_system, source_sha256):
             return None
 
 
-# Insert accepted transactions into the transactions table return the number of inserted rows
-def insert_accepted_transactions(connection, batch_id, transactions):
+def insert_accepted_transactions(connection: Connection, batch_id: int, transactions: list[dict]) -> int:
+    """Insert accepted transactions into the transactions table.
+
+    Associate each transaction with its ingestion batch. Convert
+    transaction dates to date objects and financial amounts to Decimal
+    objects before insertion.
+
+    Args:
+        connection: Active PostgreSQL database connection.
+        batch_id: Identifier of the associated ingestion batch.
+        transactions: List of accepted transaction dictionaries.
+
+    Returns:
+        The number of inserted records, or zero for an empty list.
+    """
     inserted_counter = 0
 
     with connection.cursor() as cursor:
@@ -87,8 +124,22 @@ def insert_accepted_transactions(connection, batch_id, transactions):
 
     return inserted_counter  # Return the number of inserted rows
 
-# Insert quarantined records into the quarantine_records table and return the number of inserted rows
-def insert_quarantined_records(connection, batch_id, transactions):
+
+def insert_quarantined_records(connection: Connection, batch_id: int, transactions: list[dict]) -> int:
+    """Insert rejected transactions into the quarantine_records table.
+
+    Preserve each original record as JSONB alongside its rejection
+    reasons and associated ingestion batch ID. Store a null transaction
+    ID when the original identifier is missing or invalid.
+
+    Args:
+        connection: Active PostgreSQL database connection.
+        batch_id: Identifier of the associated ingestion batch.
+        transactions: List of quarantined records and rejection reasons.
+
+    Returns:
+        The number of inserted records, or zero for an empty list.
+    """
     inserted_counter = 0
     with connection.cursor() as cursor:
 
@@ -123,9 +174,27 @@ def insert_quarantined_records(connection, batch_id, transactions):
             inserted_counter += cursor.rowcount
     return inserted_counter  # Return the number of inserted rows
 
-# complete the ingestion batch by updating its status, counts and completed_at timestamp;
-# check batch exists and counts reconcile;
-def complete_ingestion_batch(connection, batch_id, accepted_count, quarantined_count):
+
+def complete_ingestion_batch(connection: Connection, batch_id: int, accepted_count: int, quarantined_count: int) -> None:
+    """Mark an ingestion batch as completed.
+
+    Verify that the batch exists, has STARTED status and that the
+    accepted and quarantined counts reconcile with the source total.
+
+    Update the batch status, record counts and completion timestamp
+    in a single SQL statement.
+
+    Args:
+        connection: Active PostgreSQL database connection.
+        batch_id: Identifier of the ingestion batch.
+        accepted_count: Number of accepted transactions.
+        quarantined_count: Number of quarantined transactions.
+
+    Raises:
+        ValueError: If the batch does not exist, is not in STARTED
+            status or the record counts do not reconcile.
+        RuntimeError: If the update does not affect exactly one row.
+    """
     with connection.cursor() as cursor:
 
         # Check if the batch_id exists in the ingestion_batches table
@@ -164,15 +233,34 @@ def complete_ingestion_batch(connection, batch_id, accepted_count, quarantined_c
             )
 
 
-# loads source file data to database
-# checks prior to loading
-def load_source_to_database(connection, batch:PreparedSourceBatch) -> int:
-    '''
-    Function loads full batch data into DB.
-    if the batch already exists for the source_file and source_system it returns batch_id,
-    otherwise it creates a new batch_id on data load and returns that batch_id.
-    The input batch object represents a prepared batch which provides: source_system, filename, source_sha256, total_records, accepted_records and quarantined_records.
-    '''
+def load_source_to_database(connection: Connection, batch: PreparedSourceBatch) -> int:
+    """Load a prepared source batch into PostgreSQL.
+
+    Validate record counts and check for an existing completed batch
+    using the source system and SHA-256 hash to ensure file-level
+    idempotency.
+
+    If no completed batch exists, create a new ingestion batch,
+    insert accepted and quarantined records and mark the batch
+    as completed.
+
+    The caller is responsible for managing the database transaction,
+    including committing or rolling back changes.
+
+    Args:
+        connection: Active PostgreSQL database connection.
+        batch: Prepared source batch containing source metadata,
+            accepted transactions and quarantined records.
+
+    Returns:
+        The existing completed batch ID or the newly created batch ID.
+
+    Raises:
+        ValueError: If record counts do not reconcile or batch
+            completion validation fails.
+        RuntimeError: If batch completion does not update exactly
+            one row.
+    """
     if batch.total_records != len(batch.accepted_records) + len(batch.quarantined_records):
         raise ValueError("Total records count does not match the sum of accepted and quarantined records for source system: "+batch.source_system+" and file: "+batch.filename)
 
@@ -199,8 +287,6 @@ def load_source_to_database(connection, batch:PreparedSourceBatch) -> int:
     # update batch completion
     complete_ingestion_batch(connection, batch_id, inserted_count, quarantined_count)
 
-
-
     # Verify the counts in the database
     with connection.cursor() as cursor:
         cursor.execute(
@@ -225,15 +311,26 @@ def load_source_to_database(connection, batch:PreparedSourceBatch) -> int:
     return batch_id
 
 
-# load with checks if file already processed
 def load_source_with_recovery(batch:PreparedSourceBatch) -> int:
-    '''
-    calls load_source_to_database which loads data and returns a batch_id
-    the recovery part of this function is in the scenario where the file is processed twice at the same time.
-    in this scenario 2 batches will be created for the same file and source.
-    when 1 batch is complete, the other will raise a unique constraint violation on db_load as there will already be a completed batch for the same source and file.
-    in this scenario it will instead check the db and return the processed batch_id from the completed batch load for the file and source.
-    '''
+    """Load a prepared source batch with duplicate conflict recovery.
+
+    Manage the database connection and transaction lifecycle.
+    If concurrent processing causes a sourcefilehash unique index
+    violation, open a new connection and retrieve the existing
+    completed batch.
+
+    Args:
+        batch: Prepared source batch containing validated metadata,
+            accepted transactions and quarantined records.
+
+    Returns:
+        The newly created or existing completed batch ID.
+
+    Raises:
+        UniqueViolation: If an unrelated unique constraint is violated.
+        RuntimeError: If a recognised duplicate conflict occurs but
+            no existing completed batch can be found.
+    """
     try:
         with get_connection() as connection:
             return load_source_to_database(connection, batch)

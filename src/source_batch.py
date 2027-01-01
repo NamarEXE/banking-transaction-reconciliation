@@ -3,7 +3,19 @@ import re
 
 @dataclass(frozen=True)
 class PreparedSourceBatch:
-    """Represents an ingested and partitioned source batch ready for database loading."""
+    """Represent a prepared source batch ready for database loading.
+
+    The frozen dataclass prevents attribute reassignment after creation.
+    The contained lists and dictionaries remain mutable.
+
+    Attributes:
+        source_system: Originating source system, either BANK or PAYMENT.
+        filename: Original source filename without its directory path.
+        source_sha256: SHA-256 digest of the captured source snapshot.
+        total_records: Original source record count.
+        accepted_records: Transactions accepted for database loading.
+        quarantined_records: Rejected records and their rejection reasons.
+    """
     source_system: str
     filename: str
     source_sha256: str
@@ -11,7 +23,21 @@ class PreparedSourceBatch:
     accepted_records: list[dict]
     quarantined_records: list[dict]
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
+        """Validate batch metadata, collection structure and record counts.
+
+        Check the source system, filename, SHA-256 digest and record count.
+        Ensure accepted and quarantined records are lists of dictionaries
+        and their combined count matches the original source record count.
+
+        Individual transaction validation occurs before batch preparation.
+
+        Raises:
+            TypeError: If an attribute has an unsupported data type,
+                including boolean record counts.
+            ValueError: If an attribute violates a batch validation rule
+                or the record counts do not reconcile.
+        """
         if not(isinstance(self.source_system,str)):
             raise TypeError('source_system is not string type')
 

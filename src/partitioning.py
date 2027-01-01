@@ -2,66 +2,84 @@ from data_quality import find_duplicate_transactions
 from validation import validate_transaction
 
 
-# partition transactions checking duplicates and validy 
-#returns a dictionary with keys:values of source:source_name, accepted_records:list of valid transactions and quarantine_records:list of dictionaries{source:source_name,transaction:transaction dict{} and reasons:list of rejection reasons}
-def partition_transactions(transactions, source_name):
-    accepted_records=[]
-    quarantined_records=[]
+def partition_transactions(transactions: list[object], source_name: str) -> dict:
+    """Partition transactions into Accepted and Quarantined records
 
-    # find duplicate transactions and store transaction_ids in a list
-    duplicateskeys = find_duplicate_transactions(transactions).keys()
-    
+    Provide reasons for quarantined records and preserve the rejected record
+    Records will be rejected for invalid format or/and all duplicate records will be rejected
+    Records may receive SCHEMA_INVALID, DUPLICATE_TRANSACTION_ID or both rejection reasons.
+
+    Reconcile record counts
+
+    Args:
+        transactions: a list of objects, each representing a transaction
+        source_name: the source system name of the transactions
+
+    Returns:
+        A dictionary containing the source name, accepted records
+        and quarantined records with their original values and
+        rejection reasons.
+
+    Raises:
+        RuntimeError: If accepted and quarantined record counts
+            do not reconcile with the input record count.
+    """
+    accepted_records = []
+    quarantined_records = []
+
+    # Quarantine every occurrence of a duplicate transaction ID.
+    duplicate_ids = find_duplicate_transactions(transactions).keys()
+
     for transaction in transactions:
-        reasons = []
-        # check transaction is dict and get transaction_id
+        rejection_reasons = []
         if isinstance(transaction, dict):
             transaction_id = transaction.get('transaction_id')
         else:
             transaction_id = None
 
-        # check transaction_id is string and not empty
-        if (isinstance(transaction_id, str) and transaction_id.strip()):
-            # check valid transaction
-            if(validate_transaction(transaction)):
-                # check if transaction is not duplicate else accepted.append()
-                if transaction_id in duplicateskeys:
+        if isinstance(transaction_id, str) and transaction_id.strip():
+            if validate_transaction(transaction):
+                if transaction_id in duplicate_ids:
                     quarantined_records.append({
-                    'source':source_name,
-                    'record':transaction,
-                    'reasons':['DUPLICATE_TRANSACTION_ID']
-                })
+                        'source': source_name,
+                        'record': transaction,
+                        'reasons': ['DUPLICATE_TRANSACTION_ID']
+                    })
                 else:
                     accepted_records.append(transaction)
-            # else invalid transaction:
             else:
-                reasons.append('SCHEMA_INVALID')
-                # if in duplicate keys add another reason
-                if transaction_id in duplicateskeys:
-                    reasons.append('DUPLICATE_TRANSACTION_ID')
+                rejection_reasons.append('SCHEMA_INVALID')
 
-                # append to quarantined_records
-                quarantine_format = {
-                                'source':source_name,
-                                'record':transaction,
-                                'reasons':reasons
-                            }
-                quarantined_records.append(quarantine_format)
-        # if transaction_id is not string or is empty schema is invalid
+                if transaction_id in duplicate_ids:
+                    rejection_reasons.append('DUPLICATE_TRANSACTION_ID')
+
+                quarantined_record = {
+                    'source': source_name,
+                    'record': transaction,
+                    'reasons': rejection_reasons
+                }
+                quarantined_records.append(quarantined_record)
         else:
-            quarantine_format = {
-            'source':source_name,
-            'record':transaction,
-            'reasons':['SCHEMA_INVALID']
+            quarantined_record = {
+                'source': source_name,
+                'record': transaction,
+                'reasons': ['SCHEMA_INVALID']
             }
-            quarantined_records.append(quarantine_format)
+            quarantined_records.append(quarantined_record)
 
-    # return dict of source, accepted_records list and quarantined_records list
-    output = {'source':source_name,
-              'accepted_records':accepted_records,
-              'quarantined_records':quarantined_records
-              }
+    output = {
+        'source': source_name,
+        'accepted_records': accepted_records,
+        'quarantined_records': quarantined_records
+    }
 
+    # check accepted + quarantined = total transactions and partition worked as expected.
     if len(accepted_records) + len(quarantined_records) != len(transactions):
-        raise RuntimeError(f"Record counts do not reconcile for source: {source_name}. total expected: {len(transactions)}, accepted: {len(accepted_records)}, quarantined: {len(quarantined_records)}")
-    
+        raise RuntimeError(
+            f"Record counts do not reconcile for source: {source_name}. "
+            f"total expected: {len(transactions)}, "
+            f"accepted: {len(accepted_records)}, "
+            f"quarantined: {len(quarantined_records)}"
+        )
+
     return output
